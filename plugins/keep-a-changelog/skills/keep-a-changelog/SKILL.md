@@ -82,7 +82,7 @@ If time is short, get deprecations, removals and breaking changes right before a
 
 ## Release summaries
 
-A version with a lot going on, or with consequences that are hard to see from the bullets, opens with a short summary in prose, before the sections. This is where a reader learns in ten seconds whether the release matters to them. Write it at release time, or keep it updated in Unreleased as major work lands.
+A version with a lot going on, or with consequences that are hard to see from the bullets, opens with a short summary before the sections. This is where a reader learns in ten seconds whether the release matters to them. Write it at release time, or keep it updated in Unreleased as major work lands.
 
 A good summary says:
 
@@ -91,7 +91,9 @@ A good summary says:
 - consequences the bullets can't carry well, such as "outputs are numerically identical except edge coordinates now differ in the last few decimal places, which only matters if you compare arrays exactly"
 - where to go for migration help
 
-Keep it to a short paragraph or a few. It's a summary, not a second copy of the bullets. Small releases don't need one; a patch release with two fixes is better without.
+Keep it short. It's a summary, not a second copy of the sections. Small releases don't need one; a patch release with two fixes is better without.
+
+Prose suits the headline and the story. A short bulleted list suits several separate things a reader must check, such as the breaking changes, because each bullet can group the related changes behind one consequence: "`Graph.edges` is now an `EdgeView`: indexing raises `TypeError`, use `list(graph.edges)[0]`". A few sentences of prose followed by such a list is a good shape for a major release.
 
 The summary is also where a story that spans entries lives. A fix that changes behavior, a deprecation that became a removal, or a feature whose pieces landed in several sections can be told once there, while each bullet stays short.
 
@@ -127,6 +129,7 @@ Use one if the file already does. Don't introduce one on your own; if it seems w
 - **Say what is different, concretely.** "`load()` now raises `FileNotFoundError` for missing paths instead of returning `None`" beats "Improved error handling in `load()`".
 - **Say whether existing users are affected.** "The default keeps current behavior" is one of the most useful sentences an entry can have.
 - **Skip the backstory.** How the bug was found and which approaches were tried first don't help the reader. A short reason is worth keeping for a breaking change, since it helps users accept the cost.
+- **Say only what the source supports.** Every claim and instruction should come from the diff, the PR or the user. Advice that sounds plausible but isn't there ("make sure the system libraries are in your image") can be wrong and readers will act on it. If an entry seems to need it, ask the user instead.
 - **Don't repeat the section's verb.** Under `Added`, write "`--dry-run` flag for `deploy`", not "Added a `--dry-run` flag". If the file's existing entries do repeat it, match the file.
 - **No commit hashes, file paths or internal function names** unless they are the public interface.
 - **Issue and PR links**: follow the file. With no precedent, prefer reference-style links at the bottom over bare `(#1234)` inline, and don't add them if the file doesn't.
