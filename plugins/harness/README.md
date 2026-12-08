@@ -31,7 +31,7 @@ conversation; one that is later picked up or dropped is archived with its outcom
 None of that has to be in the repo. If your project's instructions (its `CLAUDE.md`, say) name another spec home,
 such as a Notion workspace or a wiki your session has tools for, the specs, plans and ideas are kept there instead,
 and the same rules apply in that store's terms. Say there how the layout maps: where active specs go, where ideas go,
-and what "archived" means. Plans go with their specs unless you say to keep them in the repo.
+and what "archived" means. Plans stay in the repo, linked to their specs, unless you say to keep them there too.
 
 ## How it is put together
 
