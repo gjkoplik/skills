@@ -93,9 +93,9 @@ A good summary says:
 
 Keep it short. It's a summary, not a second copy of the sections. Small releases don't need one; a patch release with two fixes is better without.
 
-Prose suits the headline and the story. A short bulleted list suits several separate things a reader must check, such as the breaking changes, because each bullet can group the related changes behind one consequence: "`Graph.edges` is now an `EdgeView`: indexing raises `TypeError`, use `list(graph.edges)[0]`". A few sentences of prose followed by such a list is a good shape for a major release.
+The summary is prose. It says what the release is about, how its changes connect and who should care, which a list can't do. When the reader has several separate things to check, usually the breaking changes, the prose can end by handing off to a short list, one bullet per thing to do. Don't bullet the story itself.
 
-The summary is also where a story that spans entries lives. A fix that changes behavior, a deprecation that became a removal, or a feature whose pieces landed in several sections can be told once there, while each bullet stays short.
+The summary is also where a story that spans entries lives. A fix that changes behavior, a deprecation that became a removal, or a feature whose pieces landed in several sections can be told once there, while each bullet stays focused on its own consequence.
 
 ## What belongs
 
@@ -122,7 +122,8 @@ Use one if the file already does. Don't introduce one on your own; if it seems w
 
 ## Writing an entry
 
-- **One or two sentences by default.** Go longer only when every extra sentence tells the reader something they need: who is affected, what defaults changed, what to do. Reference material, like a full list of supported options or every input form a validator rejects, belongs in the docs, with the entry linking there.
+- **One bullet per consequence, written as prose.** When several changes add up to one thing the reader experiences, such as a breaking change that touched a signature, a return type and an error, or a new capability whose pieces landed across several functions, give them one bullet and tell them together in a few connected sentences: what changed as a whole, why if it helps the reader accept the cost, and what to do. Don't split them across bullets or sub-bullets; the reader would have to put the story back together.
+- **Length follows the consequence.** A single small change gets one or two sentences. A combined entry can run longer, but it should be shorter than the separate bullets it replaces, and every sentence should serve that one consequence. Reference material, like a full list of supported options or every input form a validator rejects, belongs in the docs, with the entry linking there.
 - **Steps to take before upgrading** (drain a queue, run a migration, back up a database) go in the entry and in the release summary. They are the most expensive thing for a reader to miss.
 - **Write plainly.** Many readers are not native English speakers. Short sentences, common words.
 - **Name the thing users touch**, in backticks or the file's cross-reference syntax: the flag, function, class, config key, endpoint or command. Not the internal module behind it.
