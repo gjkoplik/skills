@@ -28,6 +28,11 @@ The spec and plan live in your project at `specs/<slug>/`, and move to `specs/ar
 come up along the way and are not part of the spec are written to `specs/ideas/` as they come up, so they outlive the
 conversation; one that is later picked up or dropped is archived with its outcome, not deleted.
 
+None of that has to be in the repo. If your project's instructions (its `CLAUDE.md`, say) name another spec home,
+such as a Notion workspace or a wiki your session has tools for, the specs, plans and ideas are kept there instead,
+and the same rules apply in that store's terms. Say there how the layout maps: where active specs go, where ideas go,
+and what "archived" means. Plans stay in the repo, linked to their specs, unless you say to keep them there too.
+
 ## How it is put together
 
 The session you talk to is the hub. It dispatches every agent, relays what comes back, and keeps the record. It
@@ -104,7 +109,7 @@ both, and the build runs on Opus whatever your session is on. The UI evaluator i
 because browser testing is the most token-hungry thing here and the least in need of deep reasoning.
 
 The hub is the part that is not pinned. During a build it relays every report, so a long build on an expensive
-session model is where the spend goes. The stages keep their state in `specs/`, not in the conversation, so a
+session model is where the spend goes. The stages keep their state in the spec home, not in the conversation, so a
 reasonable pattern is to run `spec` and `plan` on your strongest model and start a fresh session on Opus for
 `build`.
 

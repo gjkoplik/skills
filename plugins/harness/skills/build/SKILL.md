@@ -34,7 +34,7 @@ If the plan delivers by commit:
 - Check `git status` first. Uncommitted changes that are not this spec and plan belong to someone, and
   per-workstream commits must not absorb them. Stop and ask how the user wants them handled.
 - If the user is on the default branch, create the working branch.
-- Commit the spec and plan on their own, so they do not ride in with the first workstream.
+- Commit the spec and plan on their own, if they are in the repo, so they do not ride in with the first workstream.
 
 ## The loop, per workstream
 
