@@ -1,0 +1,19 @@
+{
+  "name": "keep-a-changelog",
+  "description": "Changelog entries written for the people who upgrade, not from the diff. Follows Keep a Changelog 2.0.0: notable changes only, short entries in the reader's terms, most important first, breaking changes marked, and a release summary when a version needs one. Covers adding entries, cutting a release, and starting a changelog.",
+  "version": "0.0.1",
+  "author": {
+    "name": "Gary Koplik",
+    "url": "https://github.com/gjkoplik"
+  },
+  "homepage": "https://github.com/gjkoplik/skills/tree/main/plugins/keep-a-changelog",
+  "repository": "https://github.com/gjkoplik/skills",
+  "license": "MIT",
+  "keywords": [
+    "changelog",
+    "keep-a-changelog",
+    "release-notes",
+    "semver",
+    "documentation"
+  ]
+}

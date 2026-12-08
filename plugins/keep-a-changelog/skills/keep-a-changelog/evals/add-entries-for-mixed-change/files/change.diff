@@ -1,0 +1,160 @@
+diff --git a/.github/workflows/test.yml b/.github/workflows/test.yml
+index 3a1c2e0..7b9d4f1 100644
+--- a/.github/workflows/test.yml
++++ b/.github/workflows/test.yml
+@@ -12,7 +12,7 @@ jobs:
+     strategy:
+       matrix:
+-        python-version: ["3.9", "3.10", "3.11", "3.12"]
++        python-version: ["3.10", "3.11", "3.12", "3.13"]
+     steps:
+       - uses: actions/checkout@v4
+-      - uses: actions/setup-python@v4
++      - uses: actions/setup-python@v5
+       - run: pip install -e ".[test]"
+-      - run: pytest -q
++      - run: pytest -q --cov=tidyfetch --cov-report=xml
+diff --git a/pyproject.toml b/pyproject.toml
+index 5e2f9a1..c08d3b7 100644
+--- a/pyproject.toml
++++ b/pyproject.toml
+@@ -6,7 +6,7 @@ name = "tidyfetch"
+ version = "1.4.0"
+ description = "A small, predictable HTTP client."
+-requires-python = ">=3.9"
++requires-python = ">=3.10"
+ dependencies = ["h11>=0.14"]
+@@ -24,6 +24,10 @@ test = ["pytest>=8", "pytest-cov"]
+ [tool.ruff]
+ line-length = 100
++
++[tool.ruff.lint]
++select = ["E", "F", "I", "UP", "B"]
++
+diff --git a/src/tidyfetch/_retry.py b/src/tidyfetch/_retry.py
+new file mode 100644
+index 0000000..9c41e2a
+--- /dev/null
++++ b/src/tidyfetch/_retry.py
+@@ -0,0 +1,31 @@
++"""Internal retry policy. Not part of the public API."""
++from __future__ import annotations
++
++import random
++import time
++from dataclasses import dataclass
++
++RETRYABLE_STATUS = frozenset({429, 502, 503, 504})
++
++
++@dataclass(frozen=True)
++class _RetryPolicy:
++    max_retries: int = 0
++    backoff_base: float = 0.5
++
++    def should_retry(self, attempt: int, status: int | None, exc: Exception | None) -> bool:
++        if attempt >= self.max_retries:
++            return False
++        if exc is not None:
++            return isinstance(exc, (ConnectionError, TimeoutError))
++        return status in RETRYABLE_STATUS
++
++    def sleep(self, attempt: int) -> None:
++        delay = self.backoff_base * (2 ** attempt)
++        time.sleep(delay + random.uniform(0, delay / 2))
+diff --git a/src/tidyfetch/client.py b/src/tidyfetch/client.py
+index 1f0e7aa..e4b2c19 100644
+--- a/src/tidyfetch/client.py
++++ b/src/tidyfetch/client.py
+@@ -1,52 +1,49 @@
+ from __future__ import annotations
+
+-import time
+-from typing import Optional
+-
++from ._retry import _RetryPolicy
+ from ._transport import send
+ from .response import Response
+
+-DEFAULT_TIMEOUT = 30.0
++DEFAULT_TIMEOUT = 10.0
+
+
+ def fetch(
+     url: str,
+     *,
+     method: str = "GET",
+-    headers: Optional[dict[str, str]] = None,
+-    body: Optional[bytes] = None,
++    headers: dict[str, str] | None = None,
++    body: bytes | None = None,
+     timeout: float = DEFAULT_TIMEOUT,
++    max_retries: int = 0,
+ ) -> Response:
+-    """Send a request and return the response."""
+-    attempt = 0
+-    while True:
+-        try:
+-            return send(method, url, headers=headers or {}, body=body, timeout=timeout)
+-        except ConnectionError:
+-            # legacy: we never actually retried here, the loop just re-raised
+-            raise
+-        finally:
+-            attempt += 1
++    """Send a request and return the response.
++
++    ``timeout`` is in seconds and defaults to 10. ``max_retries`` retries
++    connection errors, timeouts, and 429/502/503/504 responses with
++    exponential backoff and jitter. The default, 0, never retries.
++    """
++    policy = _RetryPolicy(max_retries=max_retries)
++    attempt = 0
++    while True:
++        try:
++            resp = send(method, url, headers=headers or {}, body=body, timeout=timeout)
++        except (ConnectionError, TimeoutError) as exc:
++            if not policy.should_retry(attempt, None, exc):
++                raise
++        else:
++            if not policy.should_retry(attempt, resp.status, None):
++                return resp
++        policy.sleep(attempt)
++        attempt += 1
+diff --git a/tests/test_retry.py b/tests/test_retry.py
+new file mode 100644
+index 0000000..2d7c0b8
+--- /dev/null
++++ b/tests/test_retry.py
+@@ -0,0 +1,22 @@
++from tidyfetch._retry import _RetryPolicy
++
++
++def test_no_retry_by_default():
++    assert not _RetryPolicy().should_retry(0, 503, None)
++
++
++def test_retries_retryable_status():
++    p = _RetryPolicy(max_retries=2)
++    assert p.should_retry(0, 503, None)
++    assert p.should_retry(1, 429, None)
++    assert not p.should_retry(2, 503, None)
++
++
++def test_does_not_retry_client_errors():
++    assert not _RetryPolicy(max_retries=3).should_retry(0, 404, None)
++
++
++def test_retries_connection_errors():
++    assert _RetryPolicy(max_retries=1).should_retry(0, None, ConnectionError())
+diff --git a/tests/test_client.py b/tests/test_client.py
+index 8a8b0c2..3f61d95 100644
+--- a/tests/test_client.py
++++ b/tests/test_client.py
+@@ -40,3 +40,7 @@ def test_fetch_passes_headers(fake_send):
+     fetch("https://example.test", headers={"X-A": "1"})
+     assert fake_send.calls[0].headers == {"X-A": "1"}
++
++
++def test_default_timeout_is_ten_seconds(fake_send):
++    fetch("https://example.test")
++    assert fake_send.calls[0].timeout == 10.0
