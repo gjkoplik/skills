@@ -1,0 +1,12 @@
+schema_version: "1.1"
+name: big-release-with-tooling-section
+expected_outcome: |
+  Unreleased becomes 2.0.0, opening with a short summary that names the breaking changes (EdgeView,
+  legacy_draw removal, Python 3.9). The house Tooling Changes section stays, last, but holds only
+  maintainer items, condensed (the ruff rules in one line). Its user-facing items move out: the Python
+  3.9 drop to Removed, the [viz] extra and the repo move to user-facing sections. Internal entries
+  (_validate_edges, the layout refactor, type hints, the docstring typo) go. EdgeView is marked breaking
+  and comes first in Changed; legacy_draw's removal points back to the 1.8.0 deprecation. Long entries
+  (to_networkx, read_graphml) are trimmed to what an upgrader needs.
+context:
+  scaffold_script: place-files.sh

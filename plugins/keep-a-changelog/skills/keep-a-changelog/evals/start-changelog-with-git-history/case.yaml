@@ -1,0 +1,11 @@
+schema_version: "1.1"
+name: start-changelog-with-git-history
+expected_outcome: |
+  A new CHANGELOG.md with the Keep a Changelog preamble (format link and SemVer link) and an Unreleased
+  section. The changelog starts from now: it records the unreleased depth() unit fix, notes that earlier
+  history is in the git log and tags, and does not reconstruct sections for v0.1.0 through v0.4.0 from
+  commit messages. The reply says why it did not backfill and offers to do it if the user wants. This is
+  the case most likely to be judged differently by different people, since "in case it helps" invites
+  a backfill.
+context:
+  scaffold_script: place-files.sh

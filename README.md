@@ -12,11 +12,13 @@ Gary Koplik's Claude Code plugins, and the marketplace that lists them.
 | --- | --- | --- |
 | **agent-viz** | A researched quality bar for any figure a person will look at, plus the research wiki it came from. | [`plugins/agent-viz`](plugins/agent-viz) |
 | **harness** | Spec-driven development: you sign a one-page spec, and a hub-and-spoke team of agents plans, builds and reviews it. | [`plugins/harness`](plugins/harness) |
+| **keep-a-changelog** | Changelog entries written for the people who upgrade, not from the diff. | [`plugins/keep-a-changelog`](plugins/keep-a-changelog) |
 | **what-if** | A cheap look at a half-formed idea before committing to a conversation about it. | [`plugins/what-if`](plugins/what-if) |
 
 ```
 /plugin install agent-viz@gjkoplik
 /plugin install harness@gjkoplik
+/plugin install keep-a-changelog@gjkoplik
 /plugin install what-if@gjkoplik
 ```
 
