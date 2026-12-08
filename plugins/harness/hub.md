@@ -39,6 +39,9 @@ user said that is not yet written down, and what you want back. Point at files i
 the agent's report format and no narration around it: every report stays in your context for the rest of the
 session, so a long one is paid for on every later turn. Length is fine when the finding is complicated.
 
+An agent reads a document where it lives. If one reports it cannot reach a spec home outside the repo, give it a
+verbatim copy in a temp file, never your summary; what the orchestrator writes there, you put back unchanged.
+
 The exception is a blind review. There the brief lists exactly what the reviewer may read and you add nothing else:
 no summary of what was built, no implementer's report, no hint of what you expect it to find. Each skill says what
 goes in.
@@ -64,6 +67,14 @@ Everything lives under one spec home in the project being worked on. A spec and 
 The spec home is `specs/` unless the project's own instructions name another place; every path in these skills is
 relative to it. Templates are in the `templates/` directory next to this file.
 
+That place does not have to be in the repo. It can be a wiki, an issue tracker, a Notion workspace: anything the
+session has tools to read and write. Everything in these skills then holds in that store's terms. A path is a link,
+a file is a page, the archive is however the store marks a document closed (a folder, a status), and a document
+keeps its template's sections. The project's instructions say how the layout maps; where they do not, ask the user
+once and suggest they record the answer there. Plans sit with their specs unless those instructions keep plans in
+the repo. If the tools for the store are missing, stop and say so. Do not fall back to local files: that splits the
+record.
+
 One writer per file, so nothing gets clobbered:
 
 - **The spec**: you, transcribing the user. Nobody else.
@@ -72,7 +83,8 @@ One writer per file, so nothing gets clobbered:
 - Reviewers write nothing. They report to you, and you log what they found and what was done about it.
 
 Documents in the spec home refer to each other with ordinary relative links. Closed specs and settled ideas move to
-an archive, so whenever you move one, search the spec home for links to its old path and fix them. That is the one
+an archive, so whenever you move one, search the spec home for links to its old path and fix them, unless the store's
+links survive a move. That is the one
 kind of edit an archived document takes: links are live, decisions are locked. What a spec promised and the lines
 under its sign-off are never touched. For anything outside the spec home, prefer a link that cannot go stale, such
 as a permalink to a commit.
