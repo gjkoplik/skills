@@ -1,0 +1,17 @@
+{
+  "description": "Holds the harness rules that must not depend on an agent remembering them: no discarded work, only the hub commits, the spec and plan have one writer each, sign-offs and logs are append-only, and a commit that lowers the bar is shown to you first.",
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash|Edit|Write|MultiEdit|NotebookEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}\"/hooks/guard.py",
+            "timeout": 20
+          }
+        ]
+      }
+    ]
+  }
+}

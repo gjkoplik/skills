@@ -126,6 +126,9 @@ not about how capable the model is:
 - **You name the failure modes.** A list the model wrote has the model's blind spots.
 - **One dispatcher.** Everything returns to the session you are in, so there is one place to watch and one place to
   stop it.
+- **The structural rules are enforced, not just written down.** A hook refuses the moves that would break them:
+  an agent discarding work, committing, or editing the spec or plan, and anyone rewriting a sign-off or the log.
+  A commit that adds a skip or suppression, or drops a test, asks you first.
 - **Loops are bounded.** QA fixes for three rounds, the UI loop runs three rounds, a workstream gets two plan
   amendments, and then it comes to you.
 
