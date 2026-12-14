@@ -4,6 +4,30 @@ Semantic versioning, most recent release first, each with the day it shipped. A 
 `harness--v<version>` tag; see [RELEASING.md](../../RELEASING.md). While the version is `0.0.x` the shape is still
 moving.
 
+## Unreleased
+
+### Added
+
+- **Hooks for the rules that are structure, not judgment.** Until now every one of them was prose in a skill or an
+  agent, held only as long as the model remembered it. `hooks/guard.py` now holds them on every tool call. It knows a
+  harness agent from the `agent_type` Claude Code sends inside a subagent, and it stays out of everything else: other
+  agents, and the main session outside a build, pass untouched.
+  - No discarded work: `git reset --hard`, `checkout --`, a working-tree `restore`, `clean -f`, `stash drop` and
+    `clear`, a force push and a forced branch delete are refused for the agents always, and for the hub while a build
+    is open.
+  - Only the hub touches git: the agents cannot commit, stage, branch, merge, rebase, stash or push.
+  - One writer per file in the spec home: the spec is the user's, the plan is the orchestrator's except its log, and
+    no agent edits either, by the edit tools or through the shell.
+  - Records only grow: a dated sign-off line is never edited, and the plan's `Log` and `Amendments` only take
+    additions.
+  - During a build the hub stages by path, never `git add -A` or `commit -a`, and a push or merge asks you first.
+  - A commit that may lower the bar asks you first: a new skip or suppression, a removed test, a changed check
+    config, or `--no-verify`.
+  - The UI evaluator cannot write into the project.
+
+  The prose rules stay where they are. The hook catches what it can see in a command; a command built at runtime
+  can still get past it. Needs `python3` on the path; without it the hook fails open and the prose is all there is.
+
 ## 0.0.6 (released Nov 24, 2026)
 
 ### Added
