@@ -6,16 +6,10 @@ moving.
 
 ## Unreleased
 
-### Changed
+### Added
 
-- **The spec home does not have to be in the repo.** A project's instructions can name a wiki, an issue tracker or
-  a Notion workspace as the place specs and ideas are kept, and the stages work there with whatever tools
-  the session has for it: a path is a link, and archiving is however that store marks a document closed. `specs/`
-  in the repo is still the default, and plans stay in the repo unless the project says otherwise. If the tools for
-  the named store are missing, the stage stops; it does not quietly write local files instead.
-- An agent that cannot reach a spec home outside the repo is given a verbatim copy, never a summary.
-- Close archives through the hub's rules and no longer assumes `git mv`; build commits the spec and plan only when
-  they are in the repo.
+- Specs, plans and ideas can now be kept outside the repo, such as in Notion or a wiki, by naming the place in your
+  project's instructions. The default is still `specs/`.
 
 ## 0.0.6 (released Nov 24, 2026)
 
