@@ -41,8 +41,8 @@ One message with everything still open:
 
 - Apply the answers. A note to fix now goes to the right agent, then one more QA run.
 - Append `Closed <date> by <name>` under the spec's sign-off, and a closing entry to the plan's log.
-- Archive the spec and its plan, per the hub rules. In a repo that is a `git mv` of the spec's folder into
-  `archive/`, committed if the plan delivers by commit.
+- Archive the spec and its plan, per the hub rules. For files that is a move of the spec's folder into `archive/`: a
+  `git mv` if git tracks it, committed if the plan delivers by commit, and a plain `mv` if it is git-ignored.
 - Mark the build closed, from the project: `python3 "${CLAUDE_PLUGIN_ROOT}/hooks/guard.py" close`.
 - Do what they asked with the branch, and only that.
 
