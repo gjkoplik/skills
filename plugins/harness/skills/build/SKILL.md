@@ -90,8 +90,9 @@ inside the workstream's scope, in behavior or in appearance, goes to `harness:qa
 **7. Settle.** The workstream passes when the checks are clean, the UI passes or there is none, and no `must-fix` is
 open. Then:
 
-- commit it, if the plan delivers by commit: stage only the files this workstream touched, never everything, with a
-  message that describes the change and not the process (no workstream numbers, no agent names);
+- commit it, if the plan delivers by commit: stage only the files this workstream touched, never everything, then
+  commit in a separate command so the hooks can check what is staged, with a message that describes the change and
+  not the process (no workstream numbers, no agent names);
 - append a log entry: what shipped, each finding and what was done about it, any notes still open;
 - give the user two or three lines in chat and go on to the next workstream, or stop here if the plan pauses.
 

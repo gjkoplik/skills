@@ -152,19 +152,52 @@ def inside(path: Path, root: Path) -> bool:
 GIT_GLOBAL_WITH_VALUE = {"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--exec-path"}
 
 
+SEPARATORS = ";&|()`\n"
+HEREDOC = re.compile(r"<<-?[ \t]*(['\"]?)(\w+)\1([^\n]*)\n.*?^[ \t]*\2[ \t]*$", re.M | re.S)
+
+
+def simple_commands(command: str) -> list[list[str]]:
+    """The command split at the shell's separators, each part as words. Quoted text and heredocs are not split, so a
+    commit message that mentions a git command is not taken for one."""
+    text = HEREDOC.sub(r"\3", command).replace("\\\n", " ")
+    text = re.sub(r"^\s*#.*$", "", text, flags=re.M)
+    lexer = shlex.shlex(text, posix=True, punctuation_chars=SEPARATORS)
+    lexer.whitespace, lexer.whitespace_split, lexer.commenters = " \t\r", True, ""
+    try:
+        words = list(lexer)
+    except ValueError:  # unbalanced quotes: split bluntly rather than see nothing
+        return [part.split() for part in re.split(r"[;&|()`\n]+", text)]
+    parts = [[]]
+    for word in words:
+        if word and set(word) <= set(SEPARATORS):
+            parts.append([])
+        else:
+            parts[-1].append(word)
+    return parts
+
+
+def without_redirections(words: list[str]) -> list[str]:
+    out, skip = [], False
+    for w in words:
+        if skip:
+            skip = False
+        elif re.fullmatch(r"\d*(>>?|<)", w):
+            skip = True
+        elif not re.match(r"\d*[<>]", w):
+            out.append(w)
+    return out
+
+
 def git_invocations(command: str) -> list[list[str]]:
     """Every `git <subcommand> <args>` in a shell command, as argument lists starting at the subcommand.
 
-    Splits on the usual separators and drops git's global options, so `cd x && git -C y reset --hard` is seen as
-    `reset --hard`. It is a best effort, not a shell parser: a command built at runtime (a variable, an eval) is not
-    seen, which is why the agents' prose rules stay in place beside this.
+    Drops git's global options, so `cd x && git -C y reset --hard` is seen as `reset --hard`. It is a best effort, not
+    a shell parser: a command built at runtime (a variable, an eval) is not seen, which is why the agents' prose rules
+    stay in place beside this.
     """
     found = []
-    for segment in re.split(r"&&|\|\||;|\||\n|\$\(|`|\(|\)", command):
-        try:
-            words = shlex.split(segment, comments=True)
-        except ValueError:
-            words = segment.split()
+    for words in simple_commands(command):
+        words = without_redirections(words)
         while words and re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", words[0]):
             words = words[1:]  # VAR=value git ...
         while words and words[0] in {"sudo", "command", "env", "nice", "nohup", "time", "exec"}:
@@ -190,13 +223,37 @@ def short_flags(args: list[str]) -> set[str]:
     return out
 
 
-def discards_work(args: list[str]) -> str | None:
+def git_output(root: Path, *args: str) -> str:
+    try:
+        return subprocess.run(["git", "-C", str(root), *args], capture_output=True, text=True, timeout=10).stdout
+    except (OSError, subprocess.SubprocessError):
+        return ""
+
+
+def checks_out_files(rest: list[str], root: Path) -> bool:
+    """`git checkout <file>` or `git checkout <commit> <file>`, as opposed to switching to a branch or commit."""
+    if {"-b", "-B", "--orphan", "-t", "--track"} & set(rest):
+        return False
+    names = [a for a in rest if not a.startswith("-")]
+    if len(names) != 1:
+        return len(names) > 1
+    name = names[0]
+    if git_output(root, "rev-parse", "--verify", "--quiet", name):
+        return False
+    if name.startswith(f"{root}/"):
+        name = name[len(str(root)) + 1:]
+    name = re.sub(r"^(\.{1,2}/)+", "", name).rstrip("/")
+    return bool(git_output(root, "ls-files", "--", f":(top,glob)**/{name}", f":(top,glob)**/{name}/**"))
+
+
+def discards_work(args: list[str], root: Path) -> str | None:
     """Why this git call would throw away work someone may not have saved, or None."""
     sub, rest = args[0], args[1:]
     flags = short_flags(rest)
     if sub == "reset" and ("--hard" in rest or "--merge" in rest or "--keep" in rest):
         return "git reset --hard"
-    if sub == "checkout" and ("--" in rest or "." in rest or "-f" in rest or "--force" in rest):
+    if sub == "checkout" and ("--" in rest or "." in rest or "-f" in rest or "--force" in rest
+                              or checks_out_files(rest, root)):
         return "git checkout over files"
     staged_only = ("--staged" in rest or "S" in flags) and not ("--worktree" in rest or "W" in flags)
     if sub == "restore" and not staged_only:
@@ -240,7 +297,8 @@ def stages_everything(args: list[str]) -> bool:
 
 def shell_writes_spec_home(command: str, home: Path, root: Path) -> bool:
     names = {str(home), os.path.relpath(home, root)}
-    folder = rf"(?<!\w)(?:{'|'.join(re.escape(n) for n in names)})/"
+    # The folder itself, however it is reached (./, ../, $PWD/), but not one like tests/specs/ that ends the same way.
+    folder = rf"(?<![\w./}}-])(?:\$\{{?\w+\}}?/)?(?:\.{{1,2}}/)*(?:{'|'.join(re.escape(n) for n in names)})/"
     writes = [
         rf"\b(sed|perl)\b[^;&|\n]*\s-i\S*[^;&|\n]*{folder}",
         rf">>?\s*['\"]?\S*{folder}",
@@ -270,7 +328,31 @@ CHECK_CONFIG = re.compile(
     r"(jest|vitest)\.config\.[^/]+|codecov\.ya?ml|\.golangci\.ya?ml)$|^\.github/workflows/"
 )
 
+# These hold project metadata as well, so only a change to a section that configures a check counts.
+MIXED_CONFIG = re.compile(r"(^|/)(pyproject\.toml|setup\.cfg)$")
+CHECK_SECTION = re.compile(
+    r"^\[+(tool[.:])?(pytest|ruff|mypy|coverage|pylint|pyright|basedpyright|ty|flake8|black|isort|bandit|tox|interrogate)\b"
+)
+
 REMOVED_TEST = re.compile(r"^\s*(async\s+def\s+test_|def\s+test_|func\s+Test|(it|test)\(['\"])")
+
+
+def check_sections(text: str) -> list[str]:
+    kept, keep = [], False
+    for line in text.splitlines():
+        if re.match(r"^\[+[A-Za-z][^\]]*\]+\s*(#.*)?$", line):
+            keep = bool(CHECK_SECTION.match(line))
+        if keep and line.strip():
+            kept.append(line.rstrip())
+    return kept
+
+
+def configures_checks(root: Path, path: str) -> bool:
+    if not CHECK_CONFIG.search(path):
+        return False
+    if not MIXED_CONFIG.search(path):
+        return True
+    return check_sections(git_output(root, "show", f"HEAD:{path}")) != check_sections(git_output(root, "show", f":{path}"))
 
 
 def lowered_bar(root: Path, args: list[str]) -> list[str]:
@@ -289,7 +371,7 @@ def lowered_bar(root: Path, args: list[str]) -> list[str]:
     for line in diff.splitlines():
         if line.startswith("+++ "):
             path = line[6:] if line.startswith("+++ b/") else None
-            if path and CHECK_CONFIG.search(path):
+            if path and configures_checks(root, path):
                 found.append(f"{path} changed, and it configures the checks")
             continue
         if line.startswith("--- ") or line.startswith("diff --git") or line.startswith("@@"):
@@ -367,8 +449,9 @@ def check_bash(data: dict, agent: str | None, root: Path) -> None:
         deny(f"{agent} may not change files in the spec home through the shell. The spec is the user's and the plan is "
              "the orchestrator's; report what should change instead")
 
+    staged_here = False
     for args in git_invocations(command):
-        why = discards_work(args)
+        why = discards_work(args, root)
         if why:
             deny(f"{why} can discard work someone has not saved, and nobody in the harness discards work they did not "
                  "create. Report the state instead of cleaning it up")
@@ -381,7 +464,11 @@ def check_bash(data: dict, agent: str | None, root: Path) -> None:
                      "uncommitted work")
             if args[0] in {"push", "merge"}:
                 ask(f"git {args[0]} during a build. The harness never pushes or merges unless you asked for it at close")
+            staged_here = staged_here or args[0] in {"add", "rm", "mv"}
             if args[0] == "commit":
+                if staged_here:
+                    deny("stage and commit in two separate commands, so what is staged can be checked before it is "
+                         "committed")
                 found = lowered_bar(root, args)
                 if found:
                     ask("this commit may lower the bar the checks hold the work to. Confirm each is deliberate:\n- "

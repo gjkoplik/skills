@@ -142,7 +142,8 @@ class Guard(unittest.TestCase):
         self.assertEqual(self.bash("git add -A"), "deny")
         self.assertEqual(self.bash("git add ."), "deny")
         self.assertEqual(self.bash("git commit -am x"), "deny")
-        self.assertEqual(self.bash("git add src/a.py && git commit -m 'Add search index'"), "allow")
+        self.assertEqual(self.bash("git add src/a.py"), "allow")
+        self.assertEqual(self.bash("git add src/a.py && git commit -m 'Add search index'"), "deny")
         self.assertEqual(self.bash("git restore --staged src/a.py"), "allow")
         self.assertEqual(self.bash("git push origin harness/search"), "ask")
 
@@ -179,6 +180,50 @@ class Guard(unittest.TestCase):
         test.write_text(test.read_text() + "\n\ndef test_y():\n    assert True\n")
         run("add", "test_a.py")
         self.assertEqual(self.bash("git commit -m 'Cover y'"), "allow")
+
+    def test_checkout_of_a_file_is_told_from_a_branch(self):
+        subprocess.run(["git", "-C", str(self.root), "branch", "other"], check=True)
+        for cmd in ["git checkout src/a.py", "git checkout HEAD src/a.py", "cd src && git checkout a.py 2>&1",
+                    "git checkout ./src", "git checkout '*.py'"]:
+            self.assertEqual(self.bash(cmd, "harness:code-engineer"), "deny", cmd)
+            self.assertEqual(self.bash(cmd), "deny", cmd)
+        for cmd in ["git checkout other", "git checkout other 2>&1 | tail -1", "git checkout -b new other",
+                    "git fetch origin x && git checkout x", "git checkout -"]:
+            self.assertEqual(self.bash(cmd), "allow", cmd)
+
+    def test_a_commit_message_is_not_a_command(self):
+        for cmd in ["git commit -m 'Fix\n\ngit add .\n'",
+                    "git commit -m \"$(cat <<'EOF'\nDon't run\ngit reset --hard; git add .\nEOF\n)\"",
+                    "git commit -F - <<'EOF'\nIt's\ngit add -A\nEOF"]:
+            self.assertEqual(self.bash(cmd), "allow", cmd)
+        for cmd in ["git commit -F - <<'EOF'\nx\nEOF\ngit reset --hard", "echo \"it's\"\ngit add .",
+                    "git status; git add \\\n  .", "git status & git add ."]:
+            self.assertEqual(self.bash(cmd), "deny", cmd)
+
+    def test_pyproject_counts_only_where_it_configures_checks(self):
+        run = lambda *a: subprocess.run(["git", "-C", str(self.root), *a], check=True, capture_output=True)
+        project = self.root / "pyproject.toml"
+        text = '[project]\nversion = "1"\n\n[tool.ruff.lint]\nselect = ["E", "F"]\n'
+        project.write_text(text)
+        run("add", "pyproject.toml")
+        run("commit", "-qm", "p")
+        project.write_text(text.replace('"1"', '"2"'))
+        run("add", "pyproject.toml")
+        self.assertEqual(self.bash("git commit -m 'Bump'"), "allow")
+        project.write_text(text.replace('"E", ', ""))
+        run("add", "pyproject.toml")
+        self.assertEqual(self.bash("git commit -m 'Tidy'"), "ask")
+
+    def test_folder_that_only_ends_like_the_spec_home(self):
+        self.assertEqual(self.bash("echo x > tests/specs/a.txt", "harness:test-engineer"), "allow")
+        for path in ["./specs/a.md", "../specs/a.md", "$PWD/specs/a.md", f"'{self.root.resolve()}/specs/a.md'"]:
+            self.assertEqual(self.bash(f"echo x > {path}", "harness:test-engineer"), "deny", path)
+
+    def test_specs_that_git_ignores_are_covered_the_same(self):
+        (self.root / ".gitignore").write_text("specs/\n")
+        subprocess.run(["git", "-C", str(self.root), "rm", "-rq", "--cached", "specs"], check=True)
+        self.assertEqual(self.bash("git add -A"), "deny")
+        self.assertEqual(self.edit("specs/search/spec.md", "Signed 2026-12-01 by Gary.", "Signed 2026-12-05 by Gary."), "deny")
 
     # Specs kept somewhere other than specs/
 
