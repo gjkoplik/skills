@@ -4,6 +4,13 @@ Semantic versioning, most recent release first, each with the day it shipped. A 
 `harness--v<version>` tag; see [RELEASING.md](../../RELEASING.md). While the version is `0.0.x` the shape is still
 moving.
 
+## Unreleased
+
+### Added
+
+- Specs, plans and ideas can now be kept outside the repo, such as in Notion or a wiki, by naming the place in your
+  project's instructions. The default is still `specs/`.
+
 ## 0.0.6 (released Nov 24, 2026)
 
 ### Added
