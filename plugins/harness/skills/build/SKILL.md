@@ -29,6 +29,13 @@ Clean: log it and go on. Not clean: this is the user's call, so stop and give th
 Fix now (a workstream of its own, before the plan's), carry on (the failures are logged as the baseline, so they are
 not later blamed on this work), or stop.
 
+Once the build is going ahead, and again whenever you resume one, mark it open so the hooks check your git commands.
+Run this from the project, giving the spec home's folder, or no folder if the specs are not kept as files:
+
+```
+python3 "${CLAUDE_PLUGIN_ROOT}/hooks/guard.py" open <spec home>
+```
+
 If the plan delivers by commit:
 
 - Check `git status` first. Uncommitted changes that are not this spec and plan belong to someone, and

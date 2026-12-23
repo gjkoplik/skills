@@ -5,6 +5,7 @@ decision it prints.
 """
 
 import json
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -168,6 +169,59 @@ class Guard(unittest.TestCase):
         subprocess.run(["git", "-C", str(self.root), "add", "src/a.py"], check=True)
         self.assertEqual(self.bash("git commit -m 'Bump'"), "allow")
         self.assertEqual(self.bash("git commit --no-verify -m 'Bump'"), "ask")
+
+    def test_a_skip_that_was_already_there_is_not_raised_again(self):
+        run = lambda *a: subprocess.run(["git", "-C", str(self.root), *a], check=True, capture_output=True)
+        test = self.root / "test_a.py"
+        test.write_text("@pytest.mark.skip\ndef test_x():\n    assert True\n")
+        run("add", "test_a.py")
+        run("commit", "-qm", "old skip")
+        test.write_text(test.read_text() + "\n\ndef test_y():\n    assert True\n")
+        run("add", "test_a.py")
+        self.assertEqual(self.bash("git commit -m 'Cover y'"), "allow")
+
+    # Specs kept somewhere other than specs/
+
+    def mark(self, *args):
+        return subprocess.run([sys.executable, str(GUARD), *args], cwd=self.root, capture_output=True, text=True)
+
+    def move_specs(self, to):
+        (self.root / to).parent.mkdir(parents=True, exist_ok=True)
+        (self.root / "specs").rename(self.root / to)
+
+    def test_specs_not_in_files_still_get_the_git_checks(self):
+        self.move_specs("../" + self.root.name + "-gone")
+        self.addCleanup(shutil.rmtree, str(self.root) + "-gone")
+        self.assertEqual(self.bash("git add -A"), "allow")
+        self.assertEqual(self.mark("open").returncode, 0)
+        self.assertEqual(self.bash("git add -A"), "deny")
+        self.assertEqual(self.bash("git push"), "ask")
+        self.assertEqual(self.bash("git commit --no-verify -m x"), "ask")
+        self.mark("close")
+        self.assertEqual(self.bash("git add -A"), "allow")
+
+    def test_specs_not_in_files_leave_an_unrelated_specs_folder_alone(self):
+        self.mark("open")
+        self.assertEqual(self.guard("Write", {"file_path": str(self.root / "specs/openapi.yaml"), "content": "x"},
+                                    "harness:code-engineer"), "allow")
+        self.assertEqual(self.bash("echo x > specs/openapi.yaml", "harness:code-engineer"), "allow")
+
+    def test_specs_in_another_folder_are_fully_covered(self):
+        self.move_specs("docs/specs-live")
+        self.assertEqual(self.mark("open", "docs/specs-live").returncode, 0)
+        spec = "docs/specs-live/search/spec.md"
+        self.assertEqual(self.bash("git add -A"), "deny")
+        self.assertEqual(self.edit(spec, "under a second", "fast", "harness:code-engineer"), "deny")
+        self.assertEqual(self.edit(spec, "Signed 2026-12-01 by Gary.", "Signed 2026-12-05 by Gary."), "deny")
+        self.assertEqual(self.bash(f"echo x >> {spec}", "harness:qa-engineer"), "deny")
+        self.assertEqual(self.bash(f"echo x >> {self.root.resolve()}/{spec}", "harness:qa-engineer"), "deny")
+
+    def test_marker_is_never_committed_and_rejects_a_missing_folder(self):
+        self.mark("open", "specs")
+        status = subprocess.run(["git", "-C", str(self.root), "status", "--porcelain"], capture_output=True, text=True)
+        self.assertEqual(status.stdout, "")
+        self.mark("close")
+        self.assertNotEqual(self.mark("open", "nowhere").returncode, 0)
 
     # Records that only grow
 

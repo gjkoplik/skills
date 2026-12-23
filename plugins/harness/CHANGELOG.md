@@ -11,8 +11,10 @@ moving.
 - Hooks that refuse common ways of breaking the harness's rules: agents discarding work, changing git state or editing
   a spec, and anyone rewriting a sign-off or a plan's log. They need `python3`; without it, nothing is refused.
 - During a build, you are asked before a push, a merge, or a commit that may lower the bar, such as one that skips or
-  removes a test. The hooks also block your session from running git commands that discard work or stage everything.
-  This only works when specs are kept in `specs/`.
+  removes a test. Only the commit's own changes count, so a skipped test you already had is not raised again. The hooks
+  also block your session from running git commands that discard work or stage everything.
+- The git checks work wherever specs are kept. The checks on specs, sign-offs and plan logs need them to be files, so
+  they do not cover Notion or Google Docs.
 - Specs, plans and ideas can now be kept outside the repo, such as in Notion or a wiki, by naming the place in your
   project's instructions. The default is still `specs/`.
 

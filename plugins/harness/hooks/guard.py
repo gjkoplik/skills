@@ -11,9 +11,16 @@ session, which in a harness run is the hub.
 The hook stays out of everything that is not the harness:
 
 - a harness agent is always checked;
-- the main session is checked for git only while a build is open (an accepted, unarchived plan in the spec home), and
-  for edits only to a spec or plan;
+- the main session is checked for git only while a build is open, and for edits only to a spec or plan;
 - every other session and subagent passes untouched.
+
+A build is open when the build skill has marked it so, or when `specs/` holds an accepted, unarchived plan. The marker
+is what makes this work wherever the specs are kept. The skills set and clear it by running this file:
+
+    guard.py open [folder]   # the folder that holds the specs; leave it out when they are not files (Notion, a wiki)
+    guard.py close
+
+It lives in the git directory, so it is never committed and each worktree has its own.
 
 It answers with a PreToolUse decision on stdout and exits 0. If it crashes, Claude Code treats that as a non-blocking
 error and the call goes ahead, so a bug here fails open rather than wedging a session.
@@ -42,7 +49,8 @@ HARNESS_AGENTS = {
     "ui-evaluator",
 }
 
-SPEC_HOME = "specs"
+DEFAULT_SPEC_HOME = "specs"
+MARKER = "harness-build-open"
 
 
 # Decisions ------------------------------------------------------------------------------------------------------------
@@ -86,9 +94,38 @@ def project_root(data: dict) -> Path:
     return Path(os.environ.get("CLAUDE_PROJECT_DIR") or data.get("cwd") or ".").resolve()
 
 
-def build_open(root: Path) -> bool:
-    """A plan in the spec home (not archived) whose log records acceptance."""
-    home = root / SPEC_HOME
+def marker_file(where: Path) -> Path | None:
+    """Where the open-build marker goes for the repo at `where`, or None outside a git repo."""
+    try:
+        out = subprocess.run(["git", "-C", str(where), "rev-parse", "--absolute-git-dir"],
+                             capture_output=True, text=True, timeout=5)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return Path(out.stdout.strip()) / MARKER if out.returncode == 0 else None
+
+
+def read_marker(data: dict, root: Path) -> str | None:
+    """The marker's text (the spec folder, or empty when specs are not files), or None when there is no marker."""
+    for where in dict.fromkeys([root, Path(data.get("cwd") or root)]):
+        marker = marker_file(where)
+        if marker and marker.is_file():
+            return marker.read_text(encoding="utf-8").strip()
+    return None
+
+
+def spec_home(data: dict, root: Path) -> Path | None:
+    """The folder that holds the specs, or None when an open build keeps them somewhere that is not a folder."""
+    marked = read_marker(data, root)
+    if marked is None:
+        return root / DEFAULT_SPEC_HOME
+    return Path(marked) if marked else None
+
+
+def build_open(data: dict, root: Path) -> bool:
+    """The build skill marked one open, or a plan in `specs/` (not archived) has a log that records acceptance."""
+    if read_marker(data, root) is not None:
+        return True
+    home = root / DEFAULT_SPEC_HOME
     if not home.is_dir():
         return False
     for plan in home.glob("*/plan.md"):
@@ -102,17 +139,9 @@ def build_open(root: Path) -> bool:
     return False
 
 
-def in_spec_home(path: Path, root: Path) -> bool:
-    try:
-        path.resolve().relative_to((root / SPEC_HOME).resolve())
-        return True
-    except ValueError:
-        return False
-
-
 def inside(path: Path, root: Path) -> bool:
     try:
-        path.resolve().relative_to(root)
+        path.resolve().relative_to(root.resolve())
         return True
     except ValueError:
         return False
@@ -208,16 +237,17 @@ def stages_everything(args: list[str]) -> bool:
 
 # Writes through the shell -------------------------------------------------------------------------------------------
 
-SHELL_WRITE_TO_SPECS = [
-    rf"\b(sed|perl)\b[^;&|\n]*\s-i\S*[^;&|\n]*\b{SPEC_HOME}/",
-    rf">>?\s*['\"]?\S*\b{SPEC_HOME}/",
-    rf"\btee\b[^;&|\n]*\b{SPEC_HOME}/",
-    rf"\b(mv|rm|truncate)\b[^;&|\n]*\b{SPEC_HOME}/",
-]
 
-
-def shell_writes_spec_home(command: str) -> bool:
-    return any(re.search(p, command) for p in SHELL_WRITE_TO_SPECS)
+def shell_writes_spec_home(command: str, home: Path, root: Path) -> bool:
+    names = {str(home), os.path.relpath(home, root)}
+    folder = rf"(?<!\w)(?:{'|'.join(re.escape(n) for n in names)})/"
+    writes = [
+        rf"\b(sed|perl)\b[^;&|\n]*\s-i\S*[^;&|\n]*{folder}",
+        rf">>?\s*['\"]?\S*{folder}",
+        rf"\btee\b[^;&|\n]*{folder}",
+        rf"\b(mv|rm|truncate)\b[^;&|\n]*{folder}",
+    ]
+    return any(re.search(p, command) for p in writes)
 
 
 # The bar --------------------------------------------------------------------------------------------------------------
@@ -328,11 +358,12 @@ def broken_record(path: Path, before: str, after: str, agent: str | None) -> str
 def check_bash(data: dict, agent: str | None, root: Path) -> None:
     command = data.get("tool_input", {}).get("command", "") or ""
     is_agent = agent is not None
-    hub_in_build = agent is None and not data.get("agent_type") and build_open(root)
+    hub_in_build = agent is None and not data.get("agent_type") and build_open(data, root)
     if not (is_agent or hub_in_build):
         return
 
-    if is_agent and shell_writes_spec_home(command):
+    home = spec_home(data, root) if is_agent else None
+    if home and shell_writes_spec_home(command, home, root):
         deny(f"{agent} may not change files in the spec home through the shell. The spec is the user's and the plan is "
              "the orchestrator's; report what should change instead")
 
@@ -370,7 +401,8 @@ def check_file(data: dict, agent: str | None, root: Path) -> None:
     if agent == "ui-evaluator" and inside(path, root):
         deny("the UI evaluator writes its scripts, screenshots and logs to a temp directory, never into the project")
 
-    if not in_spec_home(path, root):
+    home = spec_home(data, root)
+    if home is None or not inside(path, home):
         return
 
     if agent is not None and not (agent == "orchestrator" and path.name == "plan.md"):
@@ -391,7 +423,27 @@ def check_file(data: dict, agent: str | None, root: Path) -> None:
                 deny(f"{path.name}: {why}")
 
 
+def mark(args: list[str]) -> None:
+    """`open [folder]` and `close`, run by the build and close skills from inside the project."""
+    marker = marker_file(Path.cwd())
+    if marker is None:
+        print("Not a git repository, so there is no build to mark.")
+    elif args == ["close"]:
+        marker.unlink(missing_ok=True)
+        print("Build marked closed.")
+    elif args[0] == "open" and len(args) <= 2:
+        if len(args) == 2 and not Path(args[1]).is_dir():
+            sys.exit(f"{args[1]} is not a folder. Leave it out if the specs are not kept as files.")
+        marker.write_text(str(Path(args[1]).resolve()) if len(args) == 2 else "", encoding="utf-8")
+        print("Build marked open.")
+    else:
+        sys.exit("usage: guard.py open [spec folder] | close")
+
+
 def main() -> None:
+    if sys.argv[1:]:
+        mark(sys.argv[1:])
+        return
     try:
         data = json.load(sys.stdin)
     except (json.JSONDecodeError, ValueError):

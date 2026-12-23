@@ -133,9 +133,26 @@ not about how capable the model is:
   stop it.
 - **The structural rules are enforced, not just written down.** A hook refuses the moves that would break them:
   an agent discarding work, committing, or editing the spec or plan, and anyone rewriting a sign-off or the log.
-  A commit that adds a skip or suppression, or drops a test, asks you first.
+  A commit that adds a skip or suppression, or drops a test, asks you first. See [the hooks](#the-hooks).
 - **Loops are bounded.** QA fixes for three rounds, the UI loop runs three rounds, a workstream gets two plan
   amendments, and then it comes to you.
+
+## The hooks
+
+They check the harness's own agents at all times, and your session's git commands while a build is open. The build
+stage marks a build open and the close stage clears it. If you abandon a build, ask for the marker to be cleared.
+
+**The question before a commit is about that commit only.** It reads the lines the commit adds and removes. A skipped
+test you already had is not raised again unless the commit changes or moves it.
+
+**What is covered depends on where the specs are kept**, and only for the specs themselves:
+
+| | Specs in files (`specs/` or another folder) | Specs in Notion, Google Docs or a wiki |
+| --- | --- | --- |
+| Git commands, in the project's repo | checked | checked |
+| Edits to the spec, sign-offs and the plan's log | checked | not checked, the hooks cannot see them |
+
+A folder other than `specs/` is known to the hooks only while a build is open.
 
 ## What it does not do
 

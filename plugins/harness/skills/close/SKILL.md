@@ -43,6 +43,7 @@ One message with everything still open:
 - Append `Closed <date> by <name>` under the spec's sign-off, and a closing entry to the plan's log.
 - Archive the spec and its plan, per the hub rules. In a repo that is a `git mv` of the spec's folder into
   `archive/`, committed if the plan delivers by commit.
+- Mark the build closed, from the project: `python3 "${CLAUDE_PLUGIN_ROOT}/hooks/guard.py" close`.
 - Do what they asked with the branch, and only that.
 
 Finish with a short report: what shipped, where the archived spec is, and any follow-up they chose to keep.
