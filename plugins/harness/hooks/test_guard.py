@@ -65,8 +65,8 @@ class Guard(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
-    def guard(self, tool, tool_input, agent=None):
-        data = {"tool_name": tool, "tool_input": tool_input, "cwd": str(self.root), "hook_event_name": "PreToolUse"}
+    def guard(self, tool, tool_input, agent=None, cwd=None):
+        data = {"tool_name": tool, "tool_input": tool_input, "cwd": str(cwd or self.root), "hook_event_name": "PreToolUse"}
         if agent:
             data["agent_type"] = agent
         out = subprocess.run([sys.executable, str(GUARD)], input=json.dumps(data), capture_output=True, text=True,
@@ -100,9 +100,6 @@ class Guard(unittest.TestCase):
     def test_agent_may_read_git(self):
         for cmd in ["git status", "git diff HEAD~1 -- src", "git log --oneline -5", "git show HEAD:src/a.py"]:
             self.assertEqual(self.bash(cmd, "harness:build-adversary"), "allow", cmd)
-
-    def test_bare_agent_name_counts(self):
-        self.assertEqual(self.bash("git commit -m x", "code-engineer"), "deny")
 
     def test_agent_may_not_edit_spec_or_ideas(self):
         self.assertEqual(self.edit("specs/search/spec.md", "under a second", "in two seconds", "harness:code-engineer"), "deny")
@@ -149,6 +146,7 @@ class Guard(unittest.TestCase):
 
     def test_other_agents_are_left_alone(self):
         self.assertEqual(self.bash("git reset --hard", "Explore"), "allow")
+        self.assertEqual(self.bash("git commit -m x", "code-engineer"), "allow")  # the user's own, not harness:
 
     def test_commit_that_lowers_the_bar_is_shown_first(self):
         (self.root / "src" / "a.py").write_text("x = 1  # noqa\n")
@@ -216,7 +214,7 @@ class Guard(unittest.TestCase):
 
     def test_folder_that_only_ends_like_the_spec_home(self):
         self.assertEqual(self.bash("echo x > tests/specs/a.txt", "harness:test-engineer"), "allow")
-        for path in ["./specs/a.md", "../specs/a.md", "$PWD/specs/a.md", f"'{self.root.resolve()}/specs/a.md'"]:
+        for path in ["./specs/a.md", "src/../specs/a.md", "$PWD/specs/a.md", f"'{self.root.resolve()}/specs/a.md'"]:
             self.assertEqual(self.bash(f"echo x > {path}", "harness:test-engineer"), "deny", path)
 
     def test_specs_that_git_ignores_are_covered_the_same(self):
@@ -224,6 +222,81 @@ class Guard(unittest.TestCase):
         subprocess.run(["git", "-C", str(self.root), "rm", "-rq", "--cached", "specs"], check=True)
         self.assertEqual(self.bash("git add -A"), "deny")
         self.assertEqual(self.edit("specs/search/spec.md", "Signed 2026-12-01 by Gary.", "Signed 2026-12-05 by Gary."), "deny")
+
+    # Ordinary ways past the hook, and ordinary commands it must leave alone
+
+    def stage(self, rel, content):
+        (self.root / rel).write_bytes(content)
+        subprocess.run(["git", "-C", str(self.root), "add", rel], check=True)
+
+    def test_commit_by_path_must_be_staged_first(self):
+        for cmd in ["git commit -m x src/a.py", "git commit -m x -- src/a.py", "git commit -pm x"]:
+            self.assertEqual(self.bash(cmd), "deny", cmd)
+        for cmd in ["git commit -mBar", "git commit -uno -m naming", "git commit --amend --no-edit",
+                    "git commit --author 'A <a@b.c>' -m x"]:
+            self.assertEqual(self.bash(cmd), "allow", cmd)
+
+    def test_commit_in_a_worktree_is_checked_there(self):
+        tree = str(self.root) + "-tree"
+        self.addCleanup(shutil.rmtree, tree)
+        run = lambda *a: subprocess.run(["git", "-C", str(self.root), *a], check=True, capture_output=True)
+        run("worktree", "add", "-q", tree)
+        (Path(tree) / "src" / "a.py").write_text("x = 1  # noqa\n")
+        subprocess.run(["git", "-C", tree, "add", "src/a.py"], check=True)
+        self.assertEqual(self.bash("git commit -m x"), "allow")
+        self.assertEqual(self.bash(f"cd {tree} && git commit -m x"), "ask")
+        self.assertEqual(self.bash(f"git -C {tree} commit -m x"), "ask")
+        self.assertEqual(self.guard("Bash", {"command": "git commit -m x"}, cwd=tree), "ask")
+        self.assertEqual(self.guard("Write", {"file_path": f"{tree}/specs/search/spec.md", "content": "x"},
+                                    "harness:code-engineer", cwd=tree), "deny")
+
+    def test_a_file_that_is_not_utf8_does_not_hide_the_rest(self):
+        self.stage("src/b.py", b"# caf\xe9\ny = 1  # noqa\n")
+        self.assertEqual(self.bash("git commit -m x"), "ask")
+
+    def test_git_inside_shell_structure_is_seen(self):
+        for cmd in ["for f in src/a.py; do git checkout -- $f; done", "if true; then git reset --hard; fi",
+                    "{ git reset --hard; }", "git diff --name-only | xargs -0 git checkout --",
+                    "timeout 60 git clean -fd"]:
+            self.assertEqual(self.bash(cmd), "deny", cmd)
+            self.assertEqual(self.bash(cmd, "harness:code-engineer"), "deny", cmd)
+
+    def test_forced_forms_discard_work_too(self):
+        for cmd in ["git checkout -qf master", "git switch -f master", "git switch --discard-changes master",
+                    "git rm -qf src/a.py", "git worktree remove --force ../x"]:
+            self.assertEqual(self.bash(cmd), "deny", cmd)
+        for cmd in ["git reset --keep HEAD", "git rm -rf --cached src", "git rm src/a.py"]:
+            self.assertEqual(self.bash(cmd), "allow", cmd)
+
+    def test_pull_is_a_merge(self):
+        self.assertEqual(self.bash("git pull --rebase", "harness:code-engineer"), "deny")
+        self.assertEqual(self.bash("git pull"), "ask")
+
+    def test_a_question_does_not_hide_a_refusal(self):
+        self.assertEqual(self.bash("git push; git reset --hard"), "deny")
+
+    def test_agents_may_read_specs_and_list_tags(self):
+        for cmd in ["grep -n 'rm' specs/search/spec.md", "grep -rn tee specs/", "cp specs/search/spec.md /tmp/x",
+                    "docker run --rm x cat specs/search/spec.md", "cat specs/search/spec.md > /tmp/x 2>&1",
+                    "cat > /tmp/t.py <<'EOF'\n# rm the old one, see specs/search/spec.md\nEOF",
+                    "git tag", "git tag -l 'v*'", "git tag --contains HEAD"]:
+            self.assertEqual(self.bash(cmd, "harness:code-engineer"), "allow", cmd)
+        for cmd in ["cp /tmp/x specs/search/spec.md", "cd specs/search && echo x >> spec.md", "rm -rf specs",
+                    "echo x | tee -a specs/search/plan.md", "perl -pi -e 's/a/b/' specs/search/spec.md", "git tag v1"]:
+            self.assertEqual(self.bash(cmd, "harness:code-engineer"), "deny", cmd)
+
+    def test_orchestrator_may_copy_the_template_to_a_new_plan(self):
+        (self.root / "specs" / "new").mkdir()
+        for to in ["specs/new/plan.md", "specs/new/"]:
+            self.assertEqual(self.bash(f"cp /tmp/templates/plan.md {to}", "harness:orchestrator"), "allow", to)
+        self.assertEqual(self.bash("cp /tmp/templates/plan.md specs/search/plan.md", "harness:orchestrator"), "deny")
+
+    def test_a_missing_script_does_not_block_the_call(self):
+        command = json.loads(GUARD.with_name("hooks.json").read_text())["hooks"]["PreToolUse"][0]["hooks"][0]["command"]
+        run = lambda where: subprocess.run(command, shell=True, input="{}", text=True, capture_output=True,
+                                           env={"PATH": "/usr/bin:/bin", "CLAUDE_PLUGIN_ROOT": str(where)}).returncode
+        self.assertEqual(run("/nowhere"), 0)
+        self.assertEqual(run(GUARD.parent.parent), 0)
 
     # Specs kept somewhere other than specs/
 
@@ -284,6 +357,12 @@ class Guard(unittest.TestCase):
         self.assertEqual(self.edit("specs/search/plan.md", "- 2026-12-02 Plan accepted.",
                                    "- 2026-12-02 Plan accepted.\n- 2026-12-03 Preflight clean."), "allow")
         self.assertEqual(self.edit("specs/search/plan.md", "- 2026-12-02 Plan accepted.", "- 2026-12-02 Plan accepted (amended)."), "deny")
+
+    def test_a_link_in_the_log_can_be_fixed(self):
+        plan = self.root / "specs" / "search" / "plan.md"
+        plan.write_text(PLAN + "- 2026-12-03 Parked [sorting](../ideas/sorting.md).\n")
+        self.assertEqual(self.edit("specs/search/plan.md", "../ideas/sorting.md", "../ideas/archive/sorting.md"), "allow")
+        self.assertEqual(self.edit("specs/search/plan.md", "Parked [sorting]", "Dropped [sorting]"), "deny")
 
 
 if __name__ == "__main__":

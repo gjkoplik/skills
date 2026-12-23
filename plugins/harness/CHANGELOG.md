@@ -9,7 +9,7 @@ moving.
 ### Added
 
 - Hooks that refuse common ways of breaking the harness's rules: agents discarding work, changing git state or editing
-  a spec, and anyone rewriting a sign-off or a plan's log. They need `python3`; without it, nothing is refused.
+  a spec, and any edit that rewrites a sign-off or a plan's log. They need `python3`; without it, nothing is refused.
 - During a build, you are asked before a push, a merge, or a commit that may lower the bar, such as one that skips or
   removes a test. Only the commit's own changes count, so a skipped test you already had is not raised again. The hooks
   also block your session from running git commands that discard work or stage everything.
