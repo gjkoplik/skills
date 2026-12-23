@@ -1,0 +1,24 @@
+e41c9d0 (HEAD -> main, origin/main) Merge pull request #58 from pondtools/fix-units
+b7a2e13 fix: depth() returned feet when units="m" was passed
+9c03f1e chore(ci): cache pip downloads
+2f6a8d4 docs: fix typo in README install section
+a81e5c2 (tag: v0.4.0) Release 0.4.0
+3d90f7b feat: add pondtools.volume() for irregular pond outlines
+77ce2a1 refactor: move geometry helpers to _geom.py
+c1f4b09 feat!: area() now returns square meters by default, was square feet
+5a0e8d2 test: add property tests for area()
+0b9e3fa chore: bump numpy to 1.26
+f5d27c6 (tag: v0.3.1) Release 0.3.1
+8e1a4c7 fix: perimeter() crashed on outlines with duplicate points
+26b3f90 ci: add python 3.12
+d4c7e12 (tag: v0.3.0) Release 0.3.0
+91be5a3 feat: read outlines from GeoJSON with load_outline()
+3a7f0c6 wip
+e02d9b8 wip 2
+bb51f47 feat: add depth() for bathymetry grids
+6c2a915 (tag: v0.2.0) Release 0.2.0
+4f8d3e1 feat: perimeter()
+a9c0b72 style: black
+1e7f6c8 (tag: v0.1.0) Release 0.1.0
+c88b2a3 feat: area() for pond outlines
+05d9f1a initial commit

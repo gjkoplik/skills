@@ -32,6 +32,18 @@
       "homepage": "https://github.com/gjkoplik/skills/tree/main/plugins/harness"
     },
     {
+      "name": "keep-a-changelog",
+      "description": "Changelog entries written for the people who upgrade, not from the diff. Keep a Changelog 2.0.0, with release summaries and the most important changes first.",
+      "category": "development",
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/gjkoplik/skills.git",
+        "path": "plugins/keep-a-changelog",
+        "ref": "keep-a-changelog--v0.0.1"
+      },
+      "homepage": "https://github.com/gjkoplik/skills/tree/main/plugins/keep-a-changelog"
+    },
+    {
       "name": "what-if",
       "description": "A cheap look at a half-formed idea before committing to a conversation about it. Short, calibrated to what you already know, and willing to come back with \"not worth it\".",
       "category": "productivity",

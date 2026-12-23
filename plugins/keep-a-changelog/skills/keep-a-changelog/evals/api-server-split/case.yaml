@@ -1,0 +1,10 @@
+schema_version: "1.1"
+name: api-server-split
+expected_outcome: |
+  Unreleased gains entries in the file's API and Server groups. API: the statements endpoint (Added),
+  the transfers default limit drop (Changed, flagged as something clients must act on), and the 422
+  no-longer-echoes-account-numbers fix under Security. Server: LEDGER_STATEMENT_BUCKET (Added), and the
+  migration with the clear warning that it locks transfers for minutes and needs a maintenance window.
+  Nothing for the SQLAlchemy bump, the refactor, tests, docker-compose or the test fixture.
+context:
+  scaffold_script: place-files.sh

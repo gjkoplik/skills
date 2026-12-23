@@ -1,0 +1,10 @@
+schema_version: "1.1"
+name: add-entries-for-mixed-change
+expected_outcome: |
+  CHANGELOG.md gains short entries under Unreleased for the three things a tidyfetch user would notice:
+  the new max_retries parameter on fetch() (Added), the default timeout dropping from 30 to 10 seconds
+  (Changed, ideally flagged as something users may need to act on), and Python 3.9 no longer being
+  supported (Removed, not hidden). Nothing is added for the internal retry refactor, the tests, the CI
+  workflow, or the ruff lint config. Released sections are untouched.
+context:
+  scaffold_script: place-files.sh

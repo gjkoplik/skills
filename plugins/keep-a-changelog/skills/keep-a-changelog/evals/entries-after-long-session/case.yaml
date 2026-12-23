@@ -1,0 +1,10 @@
+schema_version: "1.1"
+name: entries-after-long-session
+expected_outcome: |
+  Despite "everything we did", Unreleased gains only what an inkplot user would notice, in their terms:
+  the SVG clipping fix for non-ASCII labels, the new `text_measure` parameter, the `[svg]` extra now
+  pulling in fontTools, the slight change in SVG output (which breaks byte-exact comparisons), and the
+  Windows line-ending fix. No font cache, glyph advance math, renamed private module, snapshot tests or
+  CI. Entries are short.
+context:
+  scaffold_script: place-files.sh
