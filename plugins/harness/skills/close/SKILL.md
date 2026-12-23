@@ -41,8 +41,8 @@ One message with everything still open:
 
 - Apply the answers. A note to fix now goes to the right agent, then one more QA run.
 - Append `Closed <date> by <name>` under the spec's sign-off, and a closing entry to the plan's log.
-- Move the spec's folder into `archive/` with `git mv`, then fix every link in the spec home that pointed at its old
-  path. If the plan delivers by commit, commit the move.
+- Archive the spec and its plan, per the hub rules. In a repo that is a `git mv` of the spec's folder into
+  `archive/`, committed if the plan delivers by commit.
 - Do what they asked with the branch, and only that.
 
 Finish with a short report: what shipped, where the archived spec is, and any follow-up they chose to keep.

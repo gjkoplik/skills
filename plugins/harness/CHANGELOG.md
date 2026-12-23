@@ -27,6 +27,8 @@ moving.
 
   The prose rules stay where they are. The hook catches what it can see in a command; a command built at runtime
   can still get past it. Needs `python3` on the path; without it the hook fails open and the prose is all there is.
+- Specs, plans and ideas can now be kept outside the repo, such as in Notion or a wiki, by naming the place in your
+  project's instructions. The default is still `specs/`.
 
 ## 0.0.6 (released Nov 24, 2026)
 
