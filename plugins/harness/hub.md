@@ -71,8 +71,8 @@ That place does not have to be in the repo. It can be a wiki, an issue tracker, 
 session has tools to read and write. Everything in these skills then holds in that store's terms. A path is a link,
 a file is a page, the archive is however the store marks a document closed (a folder, a status), and a document
 keeps its template's sections. The project's instructions say how the layout maps; where they do not, ask the user
-once and suggest they record the answer there. Specs, plans and ideas all live in the store, and none of them are
-written to or committed in the repo. If the tools for the store are missing, stop and say so.
+once and suggest they record the answer there. Plans and ideas live in the store with the specs unless those
+instructions say otherwise. If the tools for the store are missing, stop and say so.
 
 One writer per file, so nothing gets clobbered:
 
