@@ -32,7 +32,6 @@ import functools
 import json
 import os
 import re
-import shlex
 import subprocess
 import sys
 from pathlib import Path
@@ -143,71 +142,128 @@ def inside(path: Path, root: Path) -> bool:
 
 # Reading a shell command ----------------------------------------------------------------------------------------------
 
-SEPARATORS = ";&|()`\n"
-HEREDOC = re.compile(r"<<-?[ \t]*(['\"]?)(\w+)\1([^\n]*)\n.*?^[ \t]*\2[ \t]*$", re.M | re.S)
+HEREDOC = re.compile(r"(?<!<)<<-?[ \t]*(?:(['\"]?)([\w-]+)\1|\\(\w+))([^\n]*)\n.*?^[ \t]*(?:\2|\3)[ \t]*$", re.M | re.S)
 
 
-def simple_commands(command: str) -> list[list[str]]:
-    """The command split at the shell's separators, each part as words. Quoted text and heredocs are not split, so a
-    commit message that mentions a git command is not taken for one."""
-    text = HEREDOC.sub(r"\3", command).replace("\\\n", " ")
-    text = re.sub(r"^\s*#.*$", "", text, flags=re.M)
-    for attempt in (text, re.sub(r"\s#.*$", "", text, flags=re.M)):  # an apostrophe in a comment is not a quote
-        lexer = shlex.shlex(attempt, posix=True, punctuation_chars=SEPARATORS)
-        lexer.whitespace, lexer.whitespace_split, lexer.commenters = " \t\r", True, ""
-        try:
-            words = list(lexer)
-            break
-        except ValueError:
+def closing_quote(text: str, i: int) -> int:
+    """Where the double quote opened at `i` closes, past escapes and any `$(...)` inside it; -1 if it does not."""
+    i += 1
+    while i < len(text):
+        if text[i] == "\\":
+            i += 1
+        elif text[i] == '"':
+            return i
+        elif text.startswith("$(", i):
+            depth, j = 1, i + 2
+            while j < len(text) and depth:
+                depth += {"(": 1, ")": -1}.get(text[j], 0)
+                j += 1
+            if not depth:
+                i = j - 1
+        i += 1
+    return -1
+
+
+def tokens(text: str) -> list[tuple[str, str]]:
+    """The command as ("word", w), ("redirect", operator) and ("end", separator). Quoted text stays in its word and
+    heredoc bodies are dropped, so a commit message that mentions a git command is not taken for one."""
+    text = HEREDOC.sub(lambda m: m.group(4), text)
+    out, word, quoted, i = [], None, False, 0
+
+    def finish():
+        nonlocal word, quoted
+        if word is not None:
+            out.append(("word", word))
+        word, quoted = None, False
+
+    while i < len(text):
+        c, end = text[i], -1
+        if c == "'" and word and word.endswith("$") and (m := re.compile(r"'((?:\\.|[^'\\])*)'", re.S).match(text, i)):
+            word, quoted, i = word[:-1] + m.group(1), True, m.end()
             continue
-    else:  # unbalanced quotes: split bluntly rather than see nothing
-        return [part.split() for part in re.split(r"[;&|()`\n]+", text)]
-    parts = [[]]
-    for word in words:
-        if word and set(word) <= set(SEPARATORS):
-            parts.append([])
+        if c == "'":
+            end = text.find("'", i + 1)
+        elif c == '"':
+            end = closing_quote(text, i)
+        if end >= 0:
+            word, quoted, i = (word or "") + text[i + 1:end], True, end + 1
+            continue
+        if c == "\\":
+            if text[i + 1:i + 2] != "\n":
+                word = (word or "") + text[i + 1:i + 2]
+            i += 2
+            continue
+        if c == "#" and word is None:
+            newline = text.find("\n", i)
+            i = len(text) if newline < 0 else newline
+            continue
+        if m := re.compile(r"&>>?|<+&?|>>?[&|]?").match(text, i):
+            if word is not None and word.isdigit() and not quoted:
+                word = None  # a file descriptor, as in 2>
+            finish()
+            out.append(("redirect", m.group()))
+            i = m.end()
+            continue
+        if c in ";&|()`\n":
+            finish()
+            out.append(("end", c))
+        elif c.isspace():
+            finish()
         else:
-            parts[-1].append(word)
-    return parts
+            word = (word or "") + c
+        i += 1
+    finish()
+    return out
 
 
 KEYWORDS = {"do", "then", "else", "elif", "if", "while", "until", "!", "{"}
 WRAPPERS = {"sudo", "command", "env", "nice", "nohup", "time", "exec", "timeout", "xargs"}
+WRAPPER_OPTIONS_WITH_VALUE = {"-I", "-s", "-u", "-d", "-k", "-a", "-E", "-g"}
 
 
-def split_redirections(words: list[str]) -> tuple[list[str], list[str]]:
-    """The words without redirections or a trailing comment, and the files written to."""
-    out, targets, words = [], [], iter(words)
-    for w in words:
-        if w == "#":
-            break
-        m = re.match(r"\d*(>>?|<+)", w)
-        if not m:
-            out.append(w)
-            continue
-        target = w[m.end():] or next(words, "")
-        if ">" in m.group(1) and target:
-            targets.append(target)
-    return out, targets
+def unwrapped(words: list[str]) -> list[str]:
+    """The words from the actual command on, past shell keywords, variable assignments and wrappers like `xargs -0`."""
+    words = list(words)
+    while words and (words[0] in KEYWORDS | WRAPPERS or re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", words[0])):
+        if words.pop(0) in WRAPPERS:
+            while words and re.match(r"^(-|\d)", words[0]):
+                if words.pop(0) in WRAPPER_OPTIONS_WITH_VALUE and words:
+                    words.pop(0)
+    return words
 
 
 def commands(command: str, cwd: Path) -> list[tuple[Path, list[str], list[str]]]:
-    """Each simple command as (folder it runs in, words, files redirected into), past shell keywords and wrappers.
+    """Each simple command as (folder it runs in, words, files redirected into).
 
     It is a best effort, not a shell parser: a command built at runtime (a variable, an eval) is not seen, which is why
     the agents' prose rules stay in place beside this.
     """
-    found, where = [], cwd
-    for words in simple_commands(command):
-        words, targets = split_redirections([w.replace("${PWD}", str(where)).replace("$PWD", str(where)) for w in words])
-        while words and (words[0] in KEYWORDS | WRAPPERS or re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", words[0])):
-            if words.pop(0) in WRAPPERS:  # and the wrapper's own options
-                while words and re.match(r"^(-|\d)", words[0]):
-                    words.pop(0)
-        if words[:1] == ["cd"] and len(words) == 2 and (where / words[1]).is_dir():
-            where = where / words[1]
-        elif words or targets:
-            found.append((where, words, targets))
+    found, where, previous, outer = [], cwd, cwd, []
+    words, targets, redirect = [], [], None
+    for kind, text in tokens(command) + [("end", "")]:
+        if kind == "redirect":
+            redirect = text
+        elif kind == "word":
+            text = re.sub(r"\$(PWD\b|\{PWD\})", lambda _: str(where), text)
+            text = re.sub(r"^(~(?=/|$)|\$HOME\b|\$\{HOME\})", lambda _: str(Path.home()), text)
+            if redirect is None:
+                words.append(text)
+            elif ">" in redirect and not redirect.endswith("&"):
+                targets.append(text)
+            redirect = None
+        else:
+            words = unwrapped(words)
+            if words[:1] == ["cd"] and len(words) == 2:
+                to = previous if words[1] == "-" else where / words[1]
+                if to.is_dir():
+                    previous, where = where, to
+            elif words or targets:
+                found.append((where, words, targets))
+            words, targets, redirect = [], [], None
+            if text == "(":
+                outer.append((where, previous))
+            elif text == ")" and outer:
+                where, previous = outer.pop()
     return found
 
 
@@ -270,7 +326,7 @@ def discards_work(args: list[str], where: Path) -> str | None:
     staged_only = ("--staged" in rest or "S" in flags) and not ("--worktree" in rest or "W" in flags)
     if sub == "restore" and not staged_only:
         return "git restore of the working tree"
-    if sub == "clean" and forced:
+    if sub == "clean" and forced and "n" not in flags and "--dry-run" not in rest:
         return "git clean"
     if sub == "stash" and rest and rest[0] in {"drop", "clear"}:
         return f"git stash {rest[0]}"
@@ -309,7 +365,7 @@ def stages_everything(args: list[str], where: Path) -> bool:
 
 
 COMMIT_WITH_VALUE = {"--message", "--file", "--author", "--date", "--template", "--reuse-message", "--reedit-message",
-                     "--fixup", "--squash", "--trailer"}
+                     "--fixup", "--squash", "--trailer", "--cleanup"}
 
 
 def commit_options(rest: list[str]) -> tuple[set[str], list[str]]:
@@ -486,14 +542,15 @@ def check_bash(data: dict, agent: str | None, root: Path) -> None:
     calls = commands(command, Path(data.get("cwd") or root))
 
     if agent is not None:
-        homes = spec_homes(places(data, root))
-        for path in (p for call in calls for p in shell_writes(*call)):
+        for where, path in ((call[0], p) for call in calls for p in shell_writes(*call)):
             new_plan = agent == "orchestrator" and path.name == "plan.md" and not path.exists()
-            if not new_plan and any(inside(path, home) for home in homes):
+            if not new_plan and any(inside(path, h) for h in spec_homes(places(data, root, where))):
                 deny(f"{agent} may not change files in the spec home through the shell. The spec is the user's and the "
                      "plan is the orchestrator's; report what should change instead")
 
     questions, staged_here = [], False
+    if any(words[:3] == ["gh", "pr", "merge"] for _, words, _ in calls) and agent is None and build_open(places(data, root)):
+        questions.append("this merges a pull request during a build. The harness never merges unless you asked for it")
     for where, args in filter(None, (git_call(where, words) for where, words, _ in calls)):
         if agent is None and not build_open(places(data, root, where)):
             continue
@@ -539,7 +596,7 @@ def check_file(data: dict, agent: str | None, root: Path) -> None:
     if agent == "ui-evaluator" and inside(path, root):
         deny("the UI evaluator writes its scripts, screenshots and logs to a temp directory, never into the project")
 
-    if not any(inside(path, home) for home in spec_homes(places(data, root))):
+    if not any(inside(path, home) for home in spec_homes(places(data, root, path.parent))):
         return
 
     if agent is not None and not (agent == "orchestrator" and path.name == "plan.md"):
@@ -550,7 +607,7 @@ def check_file(data: dict, agent: str | None, root: Path) -> None:
 
     if path.name in {"spec.md", "plan.md"} and path.exists() and tool in {"Edit", "Write", "MultiEdit"}:
         try:
-            before = path.read_text(encoding="utf-8")
+            before = path.read_text(encoding="utf-8", errors="replace")
         except OSError:
             return
         after = resulting_text(tool, tool_input, before)

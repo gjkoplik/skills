@@ -192,6 +192,9 @@ class Guard(unittest.TestCase):
     def test_a_commit_message_is_not_a_command(self):
         for cmd in ["git commit -m 'Fix\n\ngit add .\n'",
                     "git commit -m \"$(cat <<'EOF'\nDon't run\ngit reset --hard; git add .\nEOF\n)\"",
+                    "git commit -m $'fix: don\\'t crash'", 'git commit -m "$(printf "a b")"',
+                    "git commit -m x  # don't push", "git commit -F - <<'COMMIT-MSG'\ngit push\nCOMMIT-MSG",
+                    "git commit --cleanup strip -m x", "git clean -ndf",
                     "git commit -F - <<'EOF'\nIt's\ngit add -A\nEOF"]:
             self.assertEqual(self.bash(cmd), "allow", cmd)
         for cmd in ["git commit -F - <<'EOF'\nx\nEOF\ngit reset --hard", "echo \"it's\"\ngit add .",
@@ -250,6 +253,16 @@ class Guard(unittest.TestCase):
         self.assertEqual(self.guard("Write", {"file_path": f"{tree}/specs/search/spec.md", "content": "x"},
                                     "harness:code-engineer", cwd=tree), "deny")
 
+    def test_a_cd_ends_where_the_shell_ends_it(self):
+        self.stage("src/b.py", b"y = 1  # noqa\n")
+        other = tempfile.TemporaryDirectory()
+        self.addCleanup(other.cleanup)
+        for go in [f"(cd {other.name} && ls); ", f"cd {other.name} && ls && cd - && "]:
+            self.assertEqual(self.bash(go + "git commit -m x"), "ask", go)
+            self.assertEqual(self.bash(go + "git checkout src/a.py"), "deny", go)
+        for cmd in ["(cd specs && ls); rm -rf dist", "(cd specs/search && cat plan.md) > out.txt"]:
+            self.assertEqual(self.bash(cmd, "harness:code-engineer"), "allow", cmd)
+
     def test_a_file_that_is_not_utf8_does_not_hide_the_rest(self):
         self.stage("src/b.py", b"# caf\xe9\ny = 1  # noqa\n")
         self.assertEqual(self.bash("git commit -m x"), "ask")
@@ -257,7 +270,8 @@ class Guard(unittest.TestCase):
     def test_git_inside_shell_structure_is_seen(self):
         for cmd in ["for f in src/a.py; do git checkout -- $f; done", "if true; then git reset --hard; fi",
                     "{ git reset --hard; }", "git diff --name-only | xargs -0 git checkout --",
-                    "timeout 60 git clean -fd"]:
+                    "timeout 60 git clean -fd",
+                    "git diff --name-only | xargs -I {} git checkout -- {}", "timeout -s KILL 9 git reset --hard"]:
             self.assertEqual(self.bash(cmd), "deny", cmd)
             self.assertEqual(self.bash(cmd, "harness:code-engineer"), "deny", cmd)
 
@@ -271,6 +285,7 @@ class Guard(unittest.TestCase):
     def test_pull_is_a_merge(self):
         self.assertEqual(self.bash("git pull --rebase", "harness:code-engineer"), "deny")
         self.assertEqual(self.bash("git pull"), "ask")
+        self.assertEqual(self.bash("gh pr merge 3 --squash"), "ask")
 
     def test_a_question_does_not_hide_a_refusal(self):
         self.assertEqual(self.bash("git push; git reset --hard"), "deny")
@@ -279,9 +294,11 @@ class Guard(unittest.TestCase):
         for cmd in ["grep -n 'rm' specs/search/spec.md", "grep -rn tee specs/", "cp specs/search/spec.md /tmp/x",
                     "docker run --rm x cat specs/search/spec.md", "cat specs/search/spec.md > /tmp/x 2>&1",
                     "cat > /tmp/t.py <<'EOF'\n# rm the old one, see specs/search/spec.md\nEOF",
+                    "grep -n '>' specs/search/spec.md", "xargs grep rm specs/search/spec.md",
                     "git tag", "git tag -l 'v*'", "git tag --contains HEAD"]:
             self.assertEqual(self.bash(cmd, "harness:code-engineer"), "allow", cmd)
         for cmd in ["cp /tmp/x specs/search/spec.md", "cd specs/search && echo x >> spec.md", "rm -rf specs",
+                    "echo a>specs/search/spec.md", "cat>specs/search/spec.md <<'EOF'\nx\nEOF",
                     "echo x | tee -a specs/search/plan.md", "perl -pi -e 's/a/b/' specs/search/spec.md", "git tag v1"]:
             self.assertEqual(self.bash(cmd, "harness:code-engineer"), "deny", cmd)
 
