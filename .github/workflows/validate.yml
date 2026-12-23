@@ -171,6 +171,17 @@ jobs:
           sys.exit(1 if problems else 0)
           PY
 
+  harness-hooks:
+    name: harness hooks behave
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Run the guard's tests
+        run: python -m unittest discover -s plugins/harness/hooks -v
+
   links:
     name: relative links resolve
     runs-on: ubuntu-latest

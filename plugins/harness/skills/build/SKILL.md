@@ -29,12 +29,19 @@ Clean: log it and go on. Not clean: this is the user's call, so stop and give th
 Fix now (a workstream of its own, before the plan's), carry on (the failures are logged as the baseline, so they are
 not later blamed on this work), or stop.
 
+Once the build is going ahead, and again whenever you resume one, mark it open so the hooks check your git commands.
+Run this from the project, giving the spec home's folder, or no folder if the specs are not kept as files:
+
+```
+python3 "${CLAUDE_PLUGIN_ROOT}/hooks/guard.py" open <spec home>
+```
+
 If the plan delivers by commit:
 
 - Check `git status` first. Uncommitted changes that are not this spec and plan belong to someone, and
   per-workstream commits must not absorb them. Stop and ask how the user wants them handled.
 - If the user is on the default branch, create the working branch.
-- If the spec home is in the repo, commit the spec and plan on their own, so they do not ride in with the first
+- If git tracks the spec home, commit the spec and plan on their own, so they do not ride in with the first
   workstream.
 
 ## The loop, per workstream
@@ -83,8 +90,9 @@ inside the workstream's scope, in behavior or in appearance, goes to `harness:qa
 **7. Settle.** The workstream passes when the checks are clean, the UI passes or there is none, and no `must-fix` is
 open. Then:
 
-- commit it, if the plan delivers by commit: stage only the files this workstream touched, never everything, with a
-  message that describes the change and not the process (no workstream numbers, no agent names);
+- commit it, if the plan delivers by commit: stage only the files this workstream touched, never everything, then
+  commit in a separate command so the hooks can check what is staged, with a message that describes the change and
+  not the process (no workstream numbers, no agent names);
 - append a log entry: what shipped, each finding and what was done about it, any notes still open;
 - give the user two or three lines in chat and go on to the next workstream, or stop here if the plan pauses.
 
